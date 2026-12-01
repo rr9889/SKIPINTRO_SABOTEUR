@@ -1,4 +1,4 @@
-KNOWN LIMITATIONS - 1.0.0 (all disclosed; none of these are fixed in this release)
+KNOWN LIMITATIONS - 1.1.0 (all disclosed; none of these are fixed in this release)
 
 Performance
 - Startup is about 6.1-6.3 s on the test machine (warm cache), NOT under 5 s. Retail reached the
@@ -18,10 +18,12 @@ Audio (UNVERIFIED - no audio capture was available during testing)
   and pedestrians). Its scene and text are covered by the logo, but its background sounds (rain, gunfire,
   rooftop ambience) and menu-world ambience may still be audible during the logo.
 
-Stability
-- The game sometimes takes more than 10 s to close (2 of 5 release benchmark runs; the main thread waits in the
-  sound system's shutdown). The same slow exit was also seen with earlier builds of this mod; retail was not
-  tested for it.
+Exit
+- FastExit removes the 10+ s closes (0 of 11 runs with FastExit vs 1 of 6 / 2 of 5 without). The window disappears
+  ~0.2 s after closing; the process itself ends ~0.8-0.9 s after closing while Windows unloads plugins and the
+  graphics driver (invisible). Close timing is similar to a normal 1.0.0 close; the gain is that it never hangs.
+- FastExit was tested by closing the game window at the main menu. Quitting from in-game menus ("Exit to Windows")
+  was not tested; it should use the same teardown path but is unverified.
 
 Not tested in this release
 - Options menu, Load Game from the menu (the Load Game screen was seen opening correctly, no save loaded through it),

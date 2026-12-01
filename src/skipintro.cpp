@@ -383,6 +383,42 @@ static void install_ui_sound_gate() {
     VirtualProtect((void*)0x91ae20,8,old,&unused); FlushInstructionCache(GetCurrentProcess(),(void*)0x91ae20,8);
     log(ok?"SILENT: UI sound events suppressed while the logo is shown.\r\n":"SILENT: UI sound entry busy; gate off.\r\n");
 }
+// ---- Fast exit (INI FastExit=1) ------------------------------------------------------------------------
+// Quit runs the engine teardown 0x429950 (called from the main loop at 0x429e1f when quit byte 0x120f462 is
+// set). It shuts down every subsystem one by one; the sound-system shutdown can wait >10 s (main thread in
+// 0x913de0 <- 0x9191b9 <- 0x90a58f). The patched entry keeps only the parts with effects outside the process,
+// in native order: DestroyWindow([0x120f458]) (window teardown; plugins watching the window see it) and the
+// three SystemParametersInfoA calls that restore StickyKeys/ToggleKeys/FilterKeys (0x3b/0x35/0x33 with the
+// structs saved at startup), then ExitProcess(0): Windows ends the other threads, every loaded DLL still gets
+// DLL_PROCESS_DETACH (plugin logs/clean-shutdown markers), and the OS releases the device and restores the display.
+typedef BOOL (WINAPI* SpiFn)(UINT,UINT,PVOID,UINT);
+typedef BOOL (WINAPI* DestroyFn)(HWND);
+static void fast_exit() {
+    log("EXIT: fast exit (window destroyed, accessibility keys restored, ExitProcess).\r\n");
+    DestroyFn destroy=*(DestroyFn*)0xf7134c; SpiFn spi=*(SpiFn*)0xf71370;
+    HWND hwnd=*(HWND*)0x120f458;
+    if(hwnd) destroy(hwnd);
+    spi(0x3b,8,(PVOID)0x11116c8,0);
+    spi(0x35,8,(PVOID)0x11116d0,0);
+    spi(0x33,0x18,(PVOID)0x11116d8,0);
+    ExitProcess(0);
+}
+static const BYTE teardown_gate[] = {0xe8,0x6b,0x22,0x99,0x00,0xe8,0x86,0xea};
+static const BYTE teardown_tail_gate[] = {0xa1,0x58,0xf4,0x20,0x01,0x50,0xff,0x15,0x4c,0x13,0xf7,0x00,0x8b,0x35,0x70,0x13,0xf7,0x00,
+                                          0x6a,0x00,0x68,0xc8,0x16,0x11,0x01,0x6a,0x08,0x6a,0x3b,0xff,0xd6};
+static void apply_fast_exit() {
+    if(!option("FastExit",0)) return;
+    if(!gate(0x429950,teardown_gate,sizeof(teardown_gate)) || !gate(0x4299ee,teardown_tail_gate,sizeof(teardown_tail_gate))) {
+        log("EXIT: teardown identity mismatch; fast exit off.\r\n"); return;
+    }
+    LONGLONG expected=*(volatile LONGLONG*)0x429950, repl=expected; BYTE* r=(BYTE*)&repl;
+    r[0]=0xe9; *(LONG*)(r+1)=(LONG)((ULONG_PTR)&fast_exit-(0x429950+5));   // bytes 5..7 unchanged
+    DWORD old=0,unused=0;
+    if(!VirtualProtect((void*)0x429950,8,PAGE_EXECUTE_READWRITE,&old)) return;
+    bool ok=InterlockedCompareExchange64((volatile LONGLONG*)0x429950,repl,expected)==expected;
+    VirtualProtect((void*)0x429950,8,old,&unused); FlushInstructionCache(GetCurrentProcess(),(void*)0x429950,8);
+    log(ok?"EXIT: fast exit armed.\r\n":"EXIT: teardown entry busy; fast exit off.\r\n");
+}
 static DWORD WINAPI uncap_startup_frames(void*) {
     // Startup loading widget 0x22 (UI.Start_LOADING) reloads its tip timer +0xdc to 15.0 and
     // frontend state6 (0x9cc8b0) refuses to leave until it is <= 12.0: a fixed 3s minimum per
@@ -595,7 +631,7 @@ static void match_desktop_refresh() {
     log(ok?"REFRESH: fullscreen refresh follows desktop when resolution matches (no mode switch).\r\n":"REFRESH: site busy; native refresh retained.\r\n");
 }
 static DWORD WINAPI initialize(void*) {
-    log("SaboteurSkipIntro 0.15c candidate: validating executable and startup presentation.\r\n");
+    log("SaboteurSkipIntro 1.1.0-dev: validating executable and startup presentation.\r\n");
     match_desktop_refresh();
     if(!exe_identity()) {log("REFUSED: executable SHA256 or base mismatch.\r\n");return 0;}
     if(!gate(0x7b5ede,timer_gate,sizeof(timer_gate)) || !gate(0x7b5f8e,tick_gate,sizeof(tick_gate)) ||
@@ -646,6 +682,7 @@ static DWORD WINAPI initialize(void*) {
     if(uncap_enabled || tip_enabled || exposure_enabled || prefetch_enabled || overlay_enabled || notice_enabled) {HANDLE u=CreateThread(0,0,uncap_startup_frames,0,0,0); if(u) CloseHandle(u);}
     apply_no_loading_splash();
     apply_logo_loading_screen();
+    apply_fast_exit();
     if(gate(0x42f304,storage_wait_gate,sizeof(storage_wait_gate)) && gate(0x42e6a9,storage_clear_gate,sizeof(storage_clear_gate)) &&
        gate(0x9cd102,frontend_storage_gate,sizeof(frontend_storage_gate))) skip_startup_storage_minimum();
     else log("STORAGE: instruction identity mismatch; step skipped.\r\n");

@@ -1,5 +1,9 @@
 CHANGELOG
 
+1.1.0 (2026-12-01)
+- FastExit: quitting skips the engine subsystem teardown (sound-system shutdown could hang 10+ s);
+  the window is destroyed and accessibility keys restored natively, then the process exits.
+
 1.0.0 (2026-12-01) - first release
 - Intro movie trimmed (Bink\saboteur.bik), legal screen 4.5 s timer and startup fades removed.
 - Startup profile/save scan 2 s minimum, loading-screen 3 s tip minimum, 1 s splash fade, 10 s menu music-cue

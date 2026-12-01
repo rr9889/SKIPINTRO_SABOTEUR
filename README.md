@@ -1,6 +1,6 @@
 # SKIPINTRO_SABOTEUR
 
-Fast startup for **The Saboteur** (PC, GOG build). Version **1.0.0**.
+Fast startup for **The Saboteur** (PC, GOG build). Version **1.1.0**.
 
 Retail reaches the main menu in about 23.6 s on the test machine; with this mod it takes about **6.1–6.3 s**,
 with an animated Saboteur logo on black until the original living 3D main menu is ready.
@@ -10,11 +10,12 @@ with an animated Saboteur logo on black until the original living 3D main menu i
 - Draws the Saboteur logo animation over the screen until the 3D main menu is natively ready, then reveals it.
 - Keeps the original 3D menu backdrop with traffic and pedestrians.
 - Mutes menu UI sound events while the logo is shown.
+- Fast exit: closing never hangs (the window disappears ~0.2 s after closing; the engine's slow teardown is skipped).
 - Uses the desktop refresh rate in fullscreen when resolutions match (no display-mode switch).
 - All patches are applied in memory; `Saboteur.exe` on disk is not modified.
 
 ## Download and install
-Get `SKIPINTRO_SABOTEUR-1.0.0.zip` from [Releases](../../releases). Requires an ASI loader (`dinput8.dll`).
+Get `SKIPINTRO_SABOTEUR-1.1.0.zip` from [Releases](../../releases). Requires an ASI loader (`dinput8.dll`).
 1. Close the game. Back up `Bink\saboteur.bik` if you want the original intro back later.
 2. Copy the `scripts` and `Bink` folders from the zip into the game folder (next to `Saboteur.exe`).
 3. Start the game. `scripts\SaboteurSkipIntro.log` shows what was applied.
@@ -29,7 +30,7 @@ Get `SKIPINTRO_SABOTEUR-1.0.0.zip` from [Releases](../../releases). Requires an 
 - Startup is about 6.2 s, not under 5 s.
 - The logo animation can hitch briefly during heavy loading.
 - Audio silence during the logo is **unverified**. The game's own loading screen still runs underneath the logo (it is needed for the menu's traffic and pedestrians), so its background sounds may be audible.
-- Closing the game sometimes takes over 10 s.
+- Fast exit was tested by closing the window at the main menu; quitting from in-game menus is unverified.
 
 Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) · Measurements: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · Changes: [docs/CHANGELOG.md](docs/CHANGELOG.md)
 
