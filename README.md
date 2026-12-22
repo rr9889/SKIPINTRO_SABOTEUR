@@ -1,6 +1,6 @@
 # SKIPINTRO_SABOTEUR
 
-Fast startup for **The Saboteur** (PC, **GOG and Steam**). Version **1.2.2**.
+Fast startup for **The Saboteur** (PC). GOG: version **1.1.0**. Steam: version **1.2.2**.
 
 Retail reaches the main menu in about 23.6 s on the test machine; with this mod it takes about **6.1–6.3 s**,
 with an animated Saboteur logo on black until the original living 3D main menu is ready.
@@ -16,8 +16,10 @@ with an animated Saboteur logo on black until the original living 3D main menu i
 - All patches are applied in memory; `Saboteur.exe` on disk is not modified.
 
 ## Download and install
-Get `SKIPINTRO_SABOTEUR-1.2.2-Steam.zip` from [Releases](../../releases) (works on GOG too). It includes an ASI loader
-(`dinput8.dll`, Ultimate ASI Loader 9.7.4, MIT); skip it if you already have one.
+Pick the zip for your copy of the game:
+- **GOG:** `SKIPINTRO_SABOTEUR-1.1.0.zip` from the [v1.1.0 release](../../releases/tag/v1.1.0). Requires an ASI loader (`dinput8.dll`).
+- **Steam:** `SKIPINTRO_SABOTEUR-1.2.2-Steam.zip` from the [v1.2.2 release](../../releases/tag/v1.2.2). It includes an ASI loader
+  (`dinput8.dll`, Ultimate ASI Loader 9.7.4, MIT); skip it if you already have one.
 1. Close the game. Back up `Bink\saboteur.bik` if you want the original intro back later.
 2. Copy `dinput8.dll` and the `scripts` and `Bink` folders from the zip into the game folder (next to `Saboteur.exe`).
    Steam: Library > right-click The Saboteur > Manage > Browse local files.
