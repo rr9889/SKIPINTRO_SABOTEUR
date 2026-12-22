@@ -1,4 +1,4 @@
-KNOWN LIMITATIONS - 1.1.0 (all disclosed; none of these are fixed in this release)
+KNOWN LIMITATIONS - 1.2.0 (all disclosed; none of these are fixed in this release)
 
 Performance
 - Startup is about 6.1-6.3 s on the test machine (warm cache), NOT under 5 s. Retail reached the
@@ -28,3 +28,13 @@ Exit
 Not tested in this release
 - Options menu, Load Game from the menu (the Load Game screen was seen opening correctly, no save loaded through it),
   story cinematics beyond the opening scene, windowed mode, other resolutions, NVIDIA/Intel GPUs.
+
+Steam (new in 1.2.x)
+- Tested in game on one machine (Windows 11, Ryzen 9 6900HX = 16 threads, Radeon RX 6850M XT) with the stock
+  Steam exe, 2026-12-22: the game boots (HighCoreFix applied), the Steam exe is accepted, the animated logo
+  shows and is removed at the native menu, and fast exit runs. Checked by the user plus the log.
+- Not measured on Steam: startup timings (BENCHMARKS.txt is GOG only), Continue/New Game, cinematics.
+- Launching through the Steam client and launching Saboteur.exe directly both use the same exe; only
+  one launch method was confirmed in this test.
+- A Steam update or "Verify integrity of game files" restores the original intro movie; copy
+  Bink\saboteur.bik from this package again afterwards. The scripts folder and dinput8.dll are not removed.

@@ -1,5 +1,18 @@
 CHANGELOG
 
+1.2.2 (2026-12-22)
+- Fix: the stock Steam exe hash was mistyped in 1.2.0/1.2.1 (4 hex digits), so the stock Steam exe was
+  refused and only HighCoreFix ran. All accepted hashes are now checked against the real files by script.
+- The exe is opened with full read/write/delete sharing (harmless; was suspected first).
+- Each failure step of the exe check is logged (open/read/hash error code, or the unknown size and SHA-256).
+
+1.2.0 (2026-12-22)
+- Steam support: the Steam Saboteur.exe (stock, or with the CPU-count byte patched) is accepted.
+  All 29 instruction gates and the patched operand sites were byte-compared against the GOG exe.
+- HighCoreFix (default on): skips the CPU-count loop in memory, before the game's system init.
+  Fixes the start-up crash on CPUs with many threads (the GOG exe already ships this change).
+- Package includes Ultimate ASI Loader 9.7.4 (dinput8.dll, MIT License).
+
 1.1.0 (2026-12-01)
 - FastExit: quitting skips the engine subsystem teardown (sound-system shutdown could hang 10+ s);
   the window is destroyed and accessibility keys restored natively, then the process exits.

@@ -17,7 +17,20 @@ static HMODULE self;
 static bool option(const char* key,int fallback);
 static const float short_legal_seconds = 0.05f;
 static BYTE hash_buffer[65536];
-static const BYTE expected_sha[32] = {0x7c,0x72,0x24,0x94,0xcb,0xae,0x05,0x6c,0x4b,0x3c,0xf3,0x9d,0x3b,0x71,0xde,0xea,0xaa,0xf3,0xc9,0x1c,0xaf,0xcc,0x92,0xc8,0x05,0x82,0x34,0x7c,0x2f,0xfa,0x7e,0x50};
+// Accepted executables. All share build stamp 0x4b22c67e; every address this mod reads or patches
+// was byte-compared between them (differences are only GOG's FOV caves, save-folder strings, the
+// CPU-count loop byte at 0xdf64d0 and section padding).
+struct exe_id { DWORD size; const char* name; BYTE sha[32]; };
+static const exe_id accepted_exes[] = {
+    {14834176,"GOG",          {0x7c,0x72,0x24,0x94,0xcb,0xae,0x05,0x6c,0x4b,0x3c,0xf3,0x9d,0x3b,0x71,0xde,0xea,0xaa,0xf3,0xc9,0x1c,0xaf,0xcc,0x92,0xc8,0x05,0x82,0x34,0x7c,0x2f,0xfa,0x7e,0x50}},
+    {14839808,"Steam",        {0xc0,0xaf,0x25,0xea,0xdc,0x46,0xaf,0xa2,0x09,0xd2,0xc0,0xcb,0xc2,0xbd,0x6b,0xdf,0xca,0xf0,0xa9,0xd1,0xc7,0x60,0xd5,0x6f,0xa0,0xb6,0x59,0x28,0xaa,0x56,0x39,0x00}},
+    {14839808,"Steam+CPUfix", {0x96,0xfc,0x1f,0x38,0xce,0xda,0x7e,0xf5,0x27,0xeb,0xb2,0xc8,0x21,0x5b,0x4b,0xd5,0x80,0xd5,0x2b,0x86,0x0c,0x89,0x56,0xba,0xad,0xa3,0x0e,0xb8,0xd1,0xec,0x14,0x05}},
+};
+static const char* exe_name = "unknown";
+// CPU-count loop: GetSystemInfo -> one table slot per logical CPU, written past the end of a
+// fixed-size table on many-thread CPUs (start-up crash, e.g. 16 threads). GOG ships 76 18 -> EB 18.
+static const BYTE cpu_loop_gate[] = {0x8b,0x44,0x24,0x3c,0x33,0xf6,0x85,0xc0,0x89,0x45,0x44,0x76,0x18,0x8d,0x7d,0x48};
+static const char* cpu_fix_result = "HIGHCORE: not attempted.\r\n";
 static const BYTE timer_gate[] = {0x8b,0x0d,0x14,0x9b,0x4a,0x01,0x6a,0x02,0xe8,0xb5,0x63,0x20,0x00,0xd9,0x05,0xa8,0x58,0xff,0x00,0x8b,0x4e,0x04,0xd9,0x5e,0x08,0x89,0x0e,0xc7,0x46,0x04,0xff,0xff,0xff,0xff,0x5e};
 static const BYTE tick_gate[] = {0xd9,0xee,0xd8,0x5e,0x08,0xdf,0xe0,0xf6,0xc4,0x01,0x75,0x15,0x83,0x3e,0x04,0x75,0x10,0xd9,0x05,0xa8,0x58,0xff,0x00,0xc7,0x46,0x04,0x05,0x00,0x00,0x00,0xd9,0x5e,0x08};
 static const BYTE fade_in_gate[] = {0xd9,0x05,0x8c,0xb7,0xf7,0x00,0x8b,0x54,0x24,0x18,0x83,0xec,0x08,0x89,0x95,0xc8,0x00,0x00,0x00,0xd9,0x5c,0x24,0x04,0xc6,0x85,0xbc,0x00,0x00,0x00,0x00,0x8b,0xc4,0xc7,0x00,0x00,0x00,0x00,0xff,0x8b,0x0d,0x14,0x9b,0x4a,0x01,0x89,0x64,0x24,0x18,0xe8,0x0c,0xe9,0xfe,0xff};
@@ -49,24 +62,41 @@ static void log(const char* msg) {
     DWORD len=0,w=0; while(msg[len]) ++len;
     WriteFile(f,msg,len,&w,0); CloseHandle(f);
 }
+static void log_hex(const BYTE* b,DWORD n) {
+    char t[80]; const char* h="0123456789abcdef"; DWORD k=0;
+    for(DWORD i=0;i<n && k+2<sizeof(t);++i) {t[k++]=h[b[i]>>4]; t[k++]=h[b[i]&15];}
+    t[k]=0; log(t);
+}
+static void log_u32(const char* label,DWORD v) {
+    BYTE be[4]={(BYTE)(v>>24),(BYTE)(v>>16),(BYTE)(v>>8),(BYTE)v};
+    log(label); log("0x"); log_hex(be,4); log("\r\n");
+}
 static bool exe_identity() {
-    if ((ULONG_PTR)GetModuleHandleW(0)!=0x400000) return false;
+    if ((ULONG_PTR)GetModuleHandleW(0)!=0x400000) {log("IDENTITY: image base is not 0x400000.\r\n"); return false;}
     char path[MAX_PATH];
-    if(!GetModuleFileNameA(0,path,MAX_PATH)) return false;
-    HANDLE f=CreateFileA(path,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-    if(f==INVALID_HANDLE_VALUE) return false;
+    if(!GetModuleFileNameA(0,path,MAX_PATH)) {log_u32("IDENTITY: GetModuleFileName failed, error ",GetLastError()); return false;}
+    // Share everything: Steam, overlays or antivirus may hold the exe open; we only read it.
+    HANDLE f=CreateFileA(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
+    if(f==INVALID_HANDLE_VALUE) {log("IDENTITY: cannot open "); log(path); log_u32(", error ",GetLastError()); return false;}
     HCRYPTPROV prov=0; HCRYPTHASH hash=0;
     bool ok=CryptAcquireContextW(&prov,0,0,PROV_RSA_AES,CRYPT_VERIFYCONTEXT)!=0;
-    if(ok) ok=CryptCreateHash(prov,CALG_SHA_256,0,0,&hash)!=0;
+    if(!ok) log_u32("IDENTITY: CryptAcquireContext failed, error ",GetLastError());
+    if(ok) {ok=CryptCreateHash(prov,CALG_SHA_256,0,0,&hash)!=0; if(!ok) log_u32("IDENTITY: CryptCreateHash failed, error ",GetLastError());}
     DWORD got=0,total=0;
     while(ok) {
-        if(!ReadFile(f,hash_buffer,sizeof(hash_buffer),&got,0)) {ok=false;break;}
+        if(!ReadFile(f,hash_buffer,sizeof(hash_buffer),&got,0)) {log_u32("IDENTITY: ReadFile failed, error ",GetLastError()); ok=false;break;}
         if(!got) break;
         total+=got;
-        if(!CryptHashData(hash,hash_buffer,got,0)) ok=false;
+        if(!CryptHashData(hash,hash_buffer,got,0)) {log_u32("IDENTITY: CryptHashData failed, error ",GetLastError()); ok=false;}
     }
     BYTE digest[32]; DWORD size=32;
-    if(ok) ok=total==14834176 && CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0) && size==32 && same(digest,expected_sha,32);
+    if(ok) ok=CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0) && size==32;
+    if(ok) {
+        ok=false;
+        for(DWORD i=0;i<sizeof(accepted_exes)/sizeof(accepted_exes[0]);++i)
+            if(total==accepted_exes[i].size && same(digest,accepted_exes[i].sha,32)) {exe_name=accepted_exes[i].name; ok=true; break;}
+        if(!ok) {log("IDENTITY: unknown exe "); log(path); log_u32(" size ",total); log("IDENTITY: sha256 "); log_hex(digest,32); log("\r\n");}
+    }
     if(hash) CryptDestroyHash(hash);
     if(prov) CryptReleaseContext(prov,0);
     CloseHandle(f); return ok;
@@ -631,9 +661,11 @@ static void match_desktop_refresh() {
     log(ok?"REFRESH: fullscreen refresh follows desktop when resolution matches (no mode switch).\r\n":"REFRESH: site busy; native refresh retained.\r\n");
 }
 static DWORD WINAPI initialize(void*) {
-    log("SaboteurSkipIntro 1.1.0-dev: validating executable and startup presentation.\r\n");
+    log("SaboteurSkipIntro 1.2.2: validating executable and startup presentation.\r\n");
+    log(cpu_fix_result);
     match_desktop_refresh();
     if(!exe_identity()) {log("REFUSED: executable SHA256 or base mismatch.\r\n");return 0;}
+    log("EXE: "); log(exe_name); log(" build accepted.\r\n");
     if(!gate(0x7b5ede,timer_gate,sizeof(timer_gate)) || !gate(0x7b5f8e,tick_gate,sizeof(tick_gate)) ||
        !gate(0x9cd82f,fade_in_gate,sizeof(fade_in_gate)) || !gate(0x9cdb8a,fade_out_gate,sizeof(fade_out_gate)) ||
        !gate(0x947c57,preroll_gate,sizeof(preroll_gate)) || !gate(0x947b82,preroll_init_gate,sizeof(preroll_init_gate))) {
@@ -701,9 +733,30 @@ static DWORD WINAPI initialize(void*) {
     else log("MENU: instruction identity mismatch; step skipped.\r\n");
     return 0;
 }
+// Runs inside DllMain (the ASI loader loads plugins before the game's entry point), so only
+// kernel32 calls: an INI read, a 16-byte compare and a single byte write.
+static void apply_high_core_fix() {
+    if(!option("HighCoreFix",1)) {cpu_fix_result="HIGHCORE: disabled by ini.\r\n";return;}
+    if((ULONG_PTR)GetModuleHandleW(0)!=0x400000) {cpu_fix_result="HIGHCORE: base mismatch; skipped.\r\n";return;}
+    const ULONG_PTR site=0xdf64c5, jcc=site+11;
+    BYTE actual[sizeof(cpu_loop_gate)];
+    if(!read_at(site,actual,sizeof(actual))) {cpu_fix_result="HIGHCORE: site unreadable; skipped.\r\n";return;}
+    BYTE fixed[sizeof(cpu_loop_gate)];
+    for(DWORD i=0;i<sizeof(fixed);++i) fixed[i]=cpu_loop_gate[i];
+    fixed[11]=0xeb;
+    if(same(actual,fixed,sizeof(fixed))) {cpu_fix_result="HIGHCORE: already fixed in this exe.\r\n";return;}
+    if(!same(actual,cpu_loop_gate,sizeof(actual))) {cpu_fix_result="HIGHCORE: instruction identity mismatch; skipped.\r\n";return;}
+    DWORD old=0,unused=0;
+    if(!VirtualProtect((void*)jcc,1,PAGE_EXECUTE_READWRITE,&old)) {cpu_fix_result="HIGHCORE: VirtualProtect failed.\r\n";return;}
+    *(volatile BYTE*)jcc=0xeb;
+    VirtualProtect((void*)jcc,1,old,&unused);
+    FlushInstructionCache(GetCurrentProcess(),(void*)jcc,1);
+    cpu_fix_result="HIGHCORE: CPU-count loop skipped in memory (many-thread start-up crash fix).\r\n";
+}
 extern "C" BOOL WINAPI DllMain(HINSTANCE module,DWORD reason,LPVOID) {
     if(reason==DLL_PROCESS_ATTACH) {
         self=module; DisableThreadLibraryCalls(module);
+        apply_high_core_fix();   // must run before the game's system init, so not on the thread
         HANDLE t=CreateThread(0,0,initialize,0,0,0);
         if(t) CloseHandle(t);
     }
